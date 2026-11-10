@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>All plants · EaRth</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/base.css">
+
+<style>
+
+.page-head{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:16px;
+}
+
+.plant-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(288px, 1fr));
+    gap:16px;
+}
+
+.plant-card{
+    display:flex;
+    flex-direction:column;
+    padding:20px;
+    background:var(--card);
+    border:1px solid var(--hairline);
+    border-radius:16px;
+    box-shadow:0 1px 2px rgba(0,0,0,.05);
+    text-decoration:none;
+    transition:background-color .15s var(--ease), border-color .15s var(--ease);
+    animation:riseIn .4s var(--ease) both;
+}
+
+.plant-card:hover{
+    background:var(--hover);
+    border-color:rgba(31,27,22,.14);
+}
+
+.pc-head{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:12px;
+}
+
+.pc-name{
+    font-size:17px;
+    line-height:24px;
+    font-weight:500;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+
+.pc-sub{
+    margin-top:2px;
+    font-size:13px;
+    line-height:20px;
+    color:var(--text-2);
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+
+.pc-head > div{
+    min-width:0;
+}
+
+.pc-body{
+    display:flex;
+    align-items:flex-end;
+    gap:16px;
+    margin-top:20px;
+}
+
+.pc-figure{
+    font-size:40px;
+    line-height:40px;
+    font-weight:500;
+    letter-spacing:-.02em;
+    font-variant-numeric:tabular-nums;
+}
+
+.pc-figure .unit{
+    font-size:20px;
+    letter-spacing:0;
+    color:var(--text-2);
+    margin-left:2px;
+}
+
+.pc-label{
+    margin-top:4px;
+    font-size:13px;
+    line-height:20px;
+    color:var(--text-2);
+}
+
+.pc-meta{
+    display:flex;
+    flex-wrap:wrap;
+    gap:4px 16px;
+    margin-top:20px;
+    padding-top:16px;
+    border-top:1px solid var(--hairline);
+    font-family:var(--mono);
+    font-size:12px;
+    line-height:16px;
+    color:var(--muted);
+    font-variant-numeric:tabular-nums;
+}
+
+.pc-meta .ago{
+    margin-left:auto;
+}
+
+.empty{
+    padding:64px 24px;
+    text-align:center;
+    background:var(--card);
+    border:1px solid var(--hairline);
+    border-radius:16px;
+    color:var(--text-2);
+}
+
+.empty-title{
+    font-size:20px;
+    line-height:28px;
+    font-weight:500;
+    color:var(--text);
+    margin-bottom:8px;
+}
+
+.empty .btn{
+    margin-top:24px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <header class="top">
+        <a class="brand" href="/overview">
+            <svg class="mark" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 18V9"/>
+                <path d="M10 11C10 7 7 5 3 5c0 4 3 6 7 6z"/>
+                <path d="M10 9c0-3.5 2.5-6 7-6 0 4-3 6-7 6z"/>
+            </svg>
+            <span class="wordmark">EaRth</span>
+            <span class="product">Plant monitor</span>
+        </a>
+        <nav class="tabs">
+            <a class="tab" href="/overview" aria-current="page">Overview</a>
+            <a class="tab" href="/manage">Manage</a>
+        </nav>
+        <div id="live" class="live"><span class="live-dot"></span><span id="liveText" class="live-text">Live sensor data</span></div>
+    </header>
+
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">All plants</h1>
+            <p id="summary" class="page-meta">Loading</p>
+        </div>
+        <a class="btn" href="/manage">Add plant</a>
+    </div>
+
+    <div id="grid" class="plant-grid"></div>
+
+    <div id="empty" class="empty" hidden>
+        <p class="empty-title">No plants yet</p>
+        <p>Add a plant and link it to its sensor to see it here</p>
+        <a class="btn btn-primary" href="/manage">Add a plant</a>
+    </div>
+
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+
+const grid = document.getElementById("grid");
+const cards = new Map();
+let plants = [];
+
+function cardTemplate(){
+    const card = document.createElement("a");
+    card.className = "plant-card";
+    card.innerHTML = `
+        <div class="pc-head">
+            <div>
+                <div class="pc-name"></div>
+                <div class="pc-sub"></div>
+            </div>
+            <span class="state"><span class="state-dot"></span><span class="state-label"></span></span>
+        </div>
+        <div class="pc-body">
+            <div class="mini-pot" aria-hidden="true"><div class="mp-body"><div class="mp-soil"><div class="mp-wet"></div></div></div></div>
+            <div>
+                <div class="pc-figure"><span class="value">--</span><span class="unit">%</span></div>
+                <div class="pc-label">Soil moisture</div>
+            </div>
+        </div>
+        <div class="pc-meta"></div>`;
+    return card;
+}
+
+function metaLine(plant, reading, values){
+    if(!reading){
+        return [plant.device_id ? "No readings from " + plant.device_id + " yet" : "No sensor linked"];
+    }
+    const parts = [];
+    if(!isNaN(values.temperature)) parts.push(values.temperature.toFixed(1) + " °C");
+    if(!isNaN(values.humidity)) parts.push(Math.round(values.humidity) + " % air");
+    if(!isNaN(values.battery)) parts.push(values.battery.toFixed(2) + " V");
+    return parts;
+}
+
+function updateCard(card, { plant, reading }){
+    const state = plantState(reading);
+    const values = readingValues(reading || {});
+    const moisture = isNaN(values.moisture) ? null : Math.max(0, Math.min(100, values.moisture));
+
+    card.href = "/plant/" + encodeURIComponent(plant.id);
+    card.querySelector(".pc-name").textContent = plant.name;
+    card.querySelector(".pc-sub").textContent = plant.location || (plant.device_id ? "Sensor " + plant.device_id : "No sensor");
+
+    const stateEl = card.querySelector(".state");
+    stateEl.className = "state " + state.key;
+    card.querySelector(".state-label").textContent = state.label;
+
+    const pot = card.querySelector(".mini-pot");
+    pot.className = "mini-pot " + state.key;
+    card.querySelector(".mp-wet").style.transform = "translateY(" + (100 - (moisture ?? 0)) + "%)";
+
+    card.querySelector(".pc-figure .value").textContent = moisture === null ? "--" : Math.round(moisture);
+    card.setAttribute("aria-label", plant.name + ", " + state.label + (moisture === null ? "" : ", soil moisture " + Math.round(moisture) + " %"));
+
+    const meta = card.querySelector(".pc-meta");
+    const parts = metaLine(plant, reading, values);
+    meta.replaceChildren(...parts.map((text) => Object.assign(document.createElement("span"), { textContent:text })));
+    if(reading){
+        meta.append(Object.assign(document.createElement("span"), { className:"ago", textContent:timeAgo(reading.received_at) }));
+    }
+}
+
+function summary(list){
+    if(list.length === 0) return "No plants yet";
+    const counts = {};
+    list.forEach(({ reading }) => {
+        const key = plantState(reading).key;
+        counts[key] = (counts[key] || 0) + 1;
+    });
+    const parts = [list.length + (list.length === 1 ? " plant" : " plants")];
+    if(counts.dry) parts.push(counts.dry + (counts.dry === 1 ? " needs water" : " need water"));
+    if(counts.wet) parts.push(counts.wet + " too wet");
+    if(counts.stale) parts.push(counts.stale + " offline");
+    if(counts.nodata) parts.push(counts.nodata + " without data");
+    if(parts.length === 1) parts.push("all healthy");
+    return parts.join(", ");
+}
+
+function render(){
+    const seen = new Set();
+    plants.forEach((item, index) => {
+        seen.add(item.plant.id);
+        let card = cards.get(item.plant.id);
+        if(!card){
+            card = cardTemplate();
+            card.style.animationDelay = Math.min(index, 5) * 40 + "ms";
+            cards.set(item.plant.id, card);
+        }
+        updateCard(card, item);
+        if(grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
+    });
+    cards.forEach((card, id) => {
+        if(!seen.has(id)){ card.remove(); cards.delete(id); }
+    });
+
+    document.getElementById("summary").textContent = summary(plants);
+    document.getElementById("empty").hidden = plants.length > 0;
+    grid.hidden = plants.length === 0;
+}
+
+async function load(){
+    try{
+        plants = await api("GET", "/api/plants?t=" + Date.now());
+        render();
+        setLive(true);
+    } catch(error){
+        console.error(error);
+        setLive(false);
+    }
+}
+
+load();
+setInterval(load, 2000);
+
+</script>
+
+</body>
+</html>

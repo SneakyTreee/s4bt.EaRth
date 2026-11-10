@@ -1,503 +1,195 @@
-# 🌱 Smart Plant Watering System
-
-> **Version:** 1.0  
-> **Author:** **S4bt**  
-> **Website:** [SharkByte](https://s4bt.de)  
-> **Status:** 🚧 In Development
-
----
-
-## 📑 Table of Contents
-
-- [Project Overview](#-project-overview)
-- [Objectives](#-objectives)
-- [Learning Goals](#-learning-goals)
-- [System Architecture](#-system-architecture)
-- [Hardware Components](#-hardware-components)
-- [Actuators](#-actuators)
-- [Wiring Guide](#-wiring-guide)
-- [Software Workflow](#-software-workflow)
-- [Sensor Calibration](#-sensor-calibration)
-- [User Interface](#-user-interface)
-- [Watering Logic](#-watering-logic)
-- [Safety Features](#-safety-features)
-- [Future Roadmap](#-future-roadmap)
-- [Bill of Materials](#-bill-of-materials)
-- [Project Milestones](#-project-milestones)
-- [Success Criteria](#-success-criteria)
-- [Future Expansion](#-future-expansion)
-
----
-
-# 🌿 Project Overview
-
-## 🎯 Goal
-
-Design and build an autonomous **ESP32-powered Smart Plant Watering System** capable of monitoring soil moisture and watering plants only when necessary.
-
-The system is designed to minimize water usage while keeping plants healthy through intelligent automation.
-
-### Key Features
-
-- 🌱 Continuous soil moisture monitoring
-- 💧 Automatic watering when soil becomes dry
-- 🚫 Overwatering prevention
-- 📺 OLED status display
-- 🔌 Modular design for future expansion
-- 📶 Wi-Fi ready (future version)
-
----
-
-# 🎯 Objectives
-
-## Functional Requirements
-
-| Feature                | Status |
-| ---------------------- | :----: |
-| Measure soil moisture  |   ✅   |
-| Automatic watering     |   🔜   |
-| Display moisture level |   🔜   |
-| Empty tank detection   |   🔜   |
-| Watering history       |   🔜   |
-| Remote monitoring      |   🔜   |
-
----
-
-# 📚 Learning Goals
-
-This project introduces several core embedded systems concepts:
-
-- Embedded Programming (ESP32)
-- Analog-to-Digital Conversion (ADC)
-- Digital Outputs
-- Sensor Integration
-- Electronics Fundamentals
-- Power Management
-- Automation Logic
-- Basic Robotics Concepts
-- Modular System Design
-
----
-
-# 🏗️ System Architecture
-
-```text
-                    Water Reservoir
-                          │
-                          ▼
-                  Mini Water Pump
-                          │
-                    Silicone Tube
-                          │
-                          ▼
-                     Plant Pot
-                          ▲
-                          │
-          Capacitive Soil Moisture Sensor
-                          │
-                          ▼
-                      ESP32 Controller
-                 ┌─────────────────────┐
-                 │ Decision Algorithm  │
-                 └─────────────────────┘
-                    │            │
-                    ▼            ▼
-              OLED Display   MOSFET Driver
-```
-
----
-
-# 🔧 Hardware Components
-
-## 🧠 Microcontroller
-
-### ESP32 Development Board
-
-| Feature       | Benefit             |
-| ------------- | ------------------- |
-| Wi-Fi         | Remote monitoring   |
-| Bluetooth     | Mobile connectivity |
-| Dual Core CPU | Fast processing     |
-| ADC Inputs    | Sensor support      |
-| Low Cost      | Budget friendly     |
-
----
-
-## 🌱 Sensors
-
-### Capacitive Soil Moisture Sensor
-
-Measures soil moisture using electrical capacitance instead of exposed probes.
-
-### Advantages
-
-- ✔ Does not corrode
-- ✔ Accurate readings
-- ✔ Long lifespan
-- ✔ Low maintenance
-
----
-
-### 🌡️ BME280 _(Optional)_
-
-Measures:
-
-- Temperature
-- Humidity
-- Atmospheric Pressure
-
-Useful for monitoring environmental conditions.
-
----
-
-### 💧 Water Level Sensor
-
-Monitors the remaining water inside the reservoir.
-
-Benefits:
-
-- Prevents dry pump operation
-- Enables low-water warnings
-- Protects hardware
-
----
-
-# ⚙️ Actuators
-
-## Mini Water Pump
-
-**Type:** 5V Submersible Pump
-
-Purpose:
-
-Transfers water from the tank to the plant.
-
----
-
-## MOSFET Driver Module
-
-Safely switches the pump using the ESP32.
-
-> ⚠ **Important:** Never connect the pump directly to an ESP32 GPIO pin.
-
----
-
-# 🔌 Wiring Guide
-
-## Soil Moisture Sensor
-
-| Pin | ESP32  |
-| --- | ------ |
-| VCC | 3.3V   |
-| GND | GND    |
-| AO  | GPIO34 |
-
----
-
-## OLED Display (I²C)
-
-| OLED Pin | ESP32  |
-| -------- | ------ |
-| VCC      | 3.3V   |
-| GND      | GND    |
-| SDA      | GPIO21 |
-| SCL      | GPIO22 |
-
----
-
-## Pump Circuit
-
-```text
-ESP32 GPIO
-     │
-     ▼
- MOSFET Gate
-     │
-MOSFET Module
-     │
-     ▼
-5V Pump
-     │
-External Power Supply
-```
-
----
-
-# 💻 Software Workflow
-
-```text
-Start
- │
- ▼
-Initialize Hardware
- │
- ▼
-Read Moisture Sensor
- │
- ▼
-Is Moisture < Threshold?
- ├───────────────┐
- │               │
- │ No            │ Yes
- ▼               ▼
-Wait         Activate Pump
- │               │
- ▼               ▼
-Read Again   Pump OFF
-                 │
-                 ▼
-          Wait 30 Minutes
-                 │
-                 ▼
-              Repeat
-```
-
----
-
-# 🌱 Sensor Calibration
-
-Each moisture sensor has slightly different readings.
-
-Example values:
-
-| Soil Condition | ADC Reading |
-| -------------- | ----------: |
-| Dry Soil       |        3200 |
-| Wet Soil       |        1500 |
-
-Convert readings into a percentage:
-
-```text
-0%   = Completely Dry
-
-100% = Fully Wet
-```
-
----
-
-# 📺 User Interface
-
-Example OLED display:
-
-```text
-╔════════════════════╗
-║ 🌱 Plant Monitor   ║
-║                    ║
-║ Moisture: 67%      ║
-║ Pump: OFF          ║
-║ Temp: 22°C         ║
-║ Humidity: 48%      ║
-╚════════════════════╝
-```
-
----
-
-# 💧 Automatic Watering Logic
-
-### Decision Rule
-
-```text
-IF Moisture < 30%
-
-THEN
-
-Pump ON
-```
-
-Pump runtime:
-
-```text
-3 seconds
-```
-
-Cooldown period:
-
-```text
-30 minutes
-```
-
-Then measure moisture again.
-
----
-
-# 🛡️ Safety Features
-
-The system includes multiple safeguards:
-
-- ⏱ Maximum pump runtime
-- 💧 Empty tank detection
-- 📉 Sensor failure detection
-- ❄ Pump cooldown period
-- 🔘 Manual override button
-- ⚡ External power isolation
-- 🔌 Safe MOSFET switching
-
----
-
-# 🚀 Future Roadmap
-
-## Version 1
-
-### Information
-
-- Soil moisture sensor
-- Display for moisture information
-- Manual watering remains required
-
----
-
-## Version 2
-
-### Automation Improvements
-
-- Smarter watering algorithm
-- Adjustable moisture thresholds
-- Better calibration
-
----
-
-## Version 3
-
-### IoT Features
-
-- Wi-Fi dashboard
-- Phone notifications
-- Live monitoring
-- OTA firmware updates
-- Cloud data logging
-
----
-
-## Version 4
-
-### Multi-Plant Support
-
-- Multiple sensors
-- Multiple pumps
-- Independent watering schedules
-- Zone management
-
----
-
-## Version 5
-
-### Machine Vision
-
-Using an ESP32-CAM or Raspberry Pi camera:
-
-- 🍃 Leaf color analysis
-- 📈 Growth tracking
-- 🦠 Disease detection
-- 🌿 Wilting detection
-- 🤖 AI-based watering decisions
-
----
-
-# 💰 Bill of Materials
-
-| Component                  |    Qty | Price |
-| -------------------------- | -----: | ----: |
-| ESP32 Development Board    |      1 |    $6 |
-| Capacitive Moisture Sensor |      1 |    $5 |
-| Breadboard                 |      1 |    $6 |
-| Jumper Wires               | 1 Pack |    $4 |
-| OLED Display               |      1 |    $5 |
-| MOSFET Module              |      1 |    $3 |
-| Mini Water Pump            |      1 |    $8 |
-| Silicone Tubing            |      1 |    $2 |
-| 5V Power Supply            |      1 |    $8 |
-
----
-
-## Estimated Total
-
-|      Cost |
-| --------: |
-| **≈ $47** |
-
----
-
-# 📅 Project Milestones
-
-## Phase 1 — Sensor Integration
-
-- [ ] Read soil moisture
-- [ ] Display sensor values
-- [ ] Calibrate readings
-
----
-
-## Phase 2 — Pump Control
-
-- [ ] Connect MOSFET
-- [ ] Drive pump safely
-- [ ] Test watering cycle
-
----
-
-## Phase 3 — User Interface
-
-- [ ] OLED integration
-- [ ] Display live status
-- [ ] Add safety logic
-
----
-
-## Phase 4 — Smart Features
-
-- [ ] Wi-Fi dashboard
-- [ ] Notifications
-- [ ] Data logging
-- [ ] OTA updates
-
----
-
-# ✅ Success Criteria
-
-The project is considered complete when:
-
-- [x] Soil moisture is measured accurately.
-- [x] Watering occurs automatically when needed.
-- [x] Overwatering is prevented.
-- [x] OLED displays live system information.
-- [x] The system can operate unattended for several days.
-- [x] The design is modular and expandable.
-
----
-
-# 📈 Future Expansion
-
-Potential upgrades include:
-
-- 📦 Custom 3D-printed enclosure
-- 🔋 Solar-powered operation
-- 📊 Grafana dashboard
-- ☁ MQTT integration
-- 📱 Mobile application
-- 📈 Historical moisture graphs
-- 🤖 AI watering recommendations
-- 🌍 Home Assistant integration
-- 🔄 OTA firmware updates
-- 🧪 Automated diagnostics
-
----
-
-# 📜 License
-
-This project is released under the **MIT License**.
-
-Feel free to use, modify, and distribute it with attribution.
-
----
-
 <div align="center">
 
-# 🌱 Smart Plant Watering System
+# 🌱 EaRth
 
-**Built with ESP32 • Designed for Automation • Ready for IoT**
+**Soil moisture for every plant in your home, live in your browser.**
 
-⭐ _If you found this project useful, consider starring the repository on GitHub._
+ESP32 sensors in your pots report to a small Python server on your network.<br>
+No cloud, no account, no app.
 
-**All texts were created with the help of AI.**
+![Status](https://img.shields.io/badge/status-in_development-f0ad4e?style=flat-square)
+![Python](https://img.shields.io/badge/python-3.8+-3776AB?style=flat-square&logo=python&logoColor=white)
+![ESP32](https://img.shields.io/badge/ESP32-Arduino-E7352C?style=flat-square&logo=espressif&logoColor=white)
+![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-555?style=flat-square)
+
+[**Quick start**](#-quick-start) · [**Setup guide**](docs/SETUP.md) · [**Hardware**](docs/Hardware.md) · [**Roadmap**](docs/ROADMAP.md)
+
+<br>
+
+<img src="docs/images/overview.png" alt="EaRth overview page with four plant cards showing soil moisture, status and air readings" width="900">
+
+</div>
+
+---
+
+## ✨ What it does
+
+| | |
+| --- | --- |
+| 🌱 **Live soil moisture** | Every plant gets a card with its moisture, a status (Healthy, Too dry, Too wet, Offline) and the last reading. |
+| 📡 **Sensors find the server** | Sensors locate `webserver.py` on your network by themselves. You never type an IP address. |
+| 📶 **WiFi setup from your phone** | On first start each sensor opens a hotspot where you pick your WiFi. Once. |
+| 🔁 **One firmware for all** | Every ESP32 runs the same code and gets its ID from its own chip, e.g. `earth-3fa2c1`. |
+| 🎚️ **Calibrate in the browser** | Put the sensor in dry soil, click *Use current*, water, click again. Done. |
+| 🌡️ **Air readings, optional** | Plug in a BME280 and temperature and humidity show up automatically. |
+| 🪶 **Nothing to install** | The server is plain Python, standard library only. |
+
+---
+
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/detail.png" alt="Plant detail page with a pot gauge, moisture trend chart and readings"></td>
+    <td width="50%"><img src="docs/images/manage.png" alt="Manage page listing plants with their sensors and a form to add a plant with calibration"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Plant detail</b><br><sub>Pot gauge, moisture trend and latest values</sub></td>
+    <td align="center"><b>Manage</b><br><sub>Add plants, link sensors, calibrate</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary>📱 <b>On your phone</b></summary>
+<br>
+<div align="center">
+<img src="docs/images/mobile.png" alt="Overview page on a phone" width="300">
+</div>
+</details>
+
+<sub>Screenshots show demo data.</sub>
+
+---
+
+## 🧭 How it works
+
+```mermaid
+flowchart LR
+    subgraph Pot["🪴 In every pot"]
+        S["Soil sensor"] -->|analog| E["ESP32"]
+        B["BME280<br>(optional)"] -.->|I²C| E
+    end
+    E -->|"UDP: EARTH?"| W
+    E -->|"POST /api/readings"| W["🐍 webserver.py"]
+    W --> J[("plants.json<br>readings.json")]
+    W --> UI["🖥️ /overview<br>/plant/:id<br>/manage"]
+```
+
+1. **The sensor reads the soil** and finds the server by asking the network `EARTH?` over UDP.
+2. **The server answers** with its port, and the sensor posts its raw reading.
+3. **The website** turns the raw value into a percentage with that plant's calibration.
+4. **The server replies** with the time until the next reading, currently 5 minutes.
+
+<details>
+<summary>✏️ <b>First concept sketch</b></summary>
+<br>
+<div align="center">
+<img src="docs/s4bt.EaRth.png" alt="Hand-drawn data flow: plant, sensor, ESP32, Python script and host website" width="500">
+</div>
+</details>
+
+---
+
+## 🚀 Quick start
+
+**1. Start the server.** No `pip install` needed.
+
+```bash
+git clone https://github.com/SneakyTreee/s4bt.EaRth.git
+cd s4bt.EaRth
+python start.py
+```
+
+**2. Open the dashboard** at [`http://localhost:8080`](http://localhost:8080). From other devices, use your computer's IP (`hostname -I`).
+
+**3. Try it without hardware.** Send a fake reading:
+
+```bash
+curl -X POST http://localhost:8080/api/readings \
+     -d '{"device_id": "test-01", "soil_moisture_raw": 2400}'
+```
+
+The sensor `test-01` now shows up under **Manage → Sensors without a plant**.
+
+**4. Add real sensors.** Flash [`docs/sensor.c++`](docs/sensor.c++) onto an ESP32 and follow the [**Setup guide**](docs/SETUP.md) for wiring, WiFi and calibration.
+
+> [!TIP]
+> With a firewall, open `8080/tcp` for the website and `4210/udp` so sensors can find the server:
+> `sudo ufw allow 8080/tcp && sudo ufw allow 4210/udp`
+
+---
+
+## 🛒 Hardware
+
+One sensor node per plant, about **15–25 €**:
+
+| Part | Why |
+| --- | --- |
+| 🧠 ESP32 DevKit V1 | Reads the sensor and sends it over WiFi |
+| 🌱 Capacitive soil moisture sensor | Measures the soil without corroding |
+| 🔗 USB data cable + 🔌 5 V power supply | Flashing and power |
+| 🌡️ BME280 *(optional)* | Air temperature and humidity |
+
+👉 Full list with links, pitfalls and the parts for automatic watering: [**docs/Hardware.md**](docs/Hardware.md)
+
+---
+
+## 🗂️ Project structure
+
+```text
+s4bt.EaRth/
+├── start.py            Starts plantScan.py and webserver.py together
+├── webserver.py        Website, JSON API and sensor discovery
+├── plantScan.py        Status texts, reads data.json for the first sensor
+├── getData.py          Loads data.json
+├── plants.json         Your plants and their calibration, back this up
+├── data.json / res.json  Legacy input and output of plantScan.py
+├── web/                Overview, detail and manage pages
+└── docs/
+    ├── Hardware.md     Shopping list
+    ├── SETUP.md        Step-by-step setup guide
+    ├── ROADMAP.md      To-do list of next features
+    ├── Sensor.md       Adding sensors, calibration, API (German)
+    ├── Project Plan.md Goals, wiring, roadmap
+    └── sensor.c++      ESP32 firmware
+```
+
+The full API is in [Sensor.md](docs/Sensor.md#api-auf-einen-blick).
+
+---
+
+## 🗺️ Roadmap
+
+| Version | Goal | Status |
+| :-: | --- | :-: |
+| **1** | Soil moisture on a web dashboard, any number of plants | 🟡 Software done, firmware not yet tested on hardware |
+| **2** | Automatic watering with a pump and adjustable thresholds | ⚪ Planned |
+| **3** | Notifications, history, OTA firmware updates | ⚪ Planned |
+| **4** | Multiple pumps and watering zones | ⚪ Planned |
+| **5** | Camera: leaf color, growth and wilting detection | ⚪ Idea |
+
+👉 The full to-do list with every planned feature: [**docs/ROADMAP.md**](docs/ROADMAP.md)<br>
+Wiring and watering logic: [**Project Plan**](docs/Project%20Plan.md)
+
+---
+
+## ⚠️ Security
+
+> [!WARNING]
+> EaRth has no login. Anyone on the same network can send readings and edit plants. Keep it on your home network and never forward its ports to the internet.
+
+---
+
+## 📜 License
+
+Released under the **MIT License**. Use it, change it, share it with attribution.
+
+<div align="center">
+<br>
+
+Made with 🌱 by **S4bt** · [SharkByte](https://s4bt.de)
+
+<sub>Parts of the texts were created with the help of AI.</sub>
 
 </div>

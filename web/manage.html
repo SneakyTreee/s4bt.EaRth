@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manage plants · EaRth</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/base.css">
+
+<style>
+
+.layout{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 320px;
+    gap:24px;
+    align-items:start;
+}
+
+.panel{
+    background:var(--card);
+    border:1px solid var(--hairline);
+    border-radius:16px;
+    box-shadow:0 1px 2px rgba(0,0,0,.05);
+    overflow:hidden;
+}
+
+.panel-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:16px 20px;
+    border-bottom:1px solid var(--hairline);
+}
+
+.panel-title{
+    font-size:15px;
+    line-height:22px;
+    font-weight:500;
+}
+
+.panel-count{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--muted);
+}
+
+/* ===== plant list ===== */
+.plant-table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+.plant-table th{
+    padding:12px 20px 8px;
+    text-align:left;
+    font-size:13px;
+    line-height:20px;
+    font-weight:400;
+    color:var(--muted);
+}
+
+.plant-table td{
+    padding:12px 20px;
+    border-top:1px solid var(--hairline);
+    vertical-align:middle;
+}
+
+.plant-table tr.row{
+    transition:background-color .15s var(--ease);
+}
+
+.plant-table tr.row:hover{
+    background:var(--hover);
+}
+
+.plant-table tr.row.editing{
+    background:var(--raised);
+}
+
+.plant-table tr.confirming{
+    background:rgba(220,38,38,.04);
+}
+
+.row-name{
+    font-weight:500;
+}
+
+.row-name a{
+    text-decoration:none;
+}
+
+.row-name a:hover{
+    text-decoration:underline;
+    text-underline-offset:3px;
+}
+
+.row-location{
+    font-size:13px;
+    line-height:20px;
+    color:var(--text-2);
+}
+
+.mono{
+    font-family:var(--mono);
+    font-size:12px;
+    line-height:16px;
+    color:var(--text-2);
+    font-variant-numeric:tabular-nums;
+}
+
+.plant-table .mono{
+    white-space:nowrap;
+}
+
+.mono.none{
+    color:var(--muted);
+}
+
+.row-actions{
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:4px;
+    white-space:nowrap;
+}
+
+.confirm{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:8px 16px;
+    min-height:44px;
+}
+
+.confirm-text{
+    font-size:14px;
+    color:var(--text);
+}
+
+.list-empty{
+    padding:48px 20px;
+    text-align:center;
+    color:var(--text-2);
+}
+
+/* ===== form ===== */
+.side{
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+}
+
+.form{
+    padding:20px;
+}
+
+.form .panel-title{
+    margin-bottom:16px;
+}
+
+.field + .field{
+    margin-top:16px;
+}
+
+.field label{
+    display:block;
+    margin-bottom:8px;
+    font-size:13px;
+    line-height:20px;
+    font-weight:500;
+}
+
+.field label .optional{
+    font-weight:400;
+    color:var(--muted);
+}
+
+.field input,
+.field select{
+    display:block;
+    width:100%;
+    height:40px;
+    padding:0 12px;
+    border:1px solid var(--field-border);
+    border-radius:8px;
+    background:#fff;
+    font:inherit;
+    color:var(--text);
+    transition:border-color .15s var(--ease), box-shadow .15s var(--ease);
+}
+
+.field select{
+    font-family:var(--mono);
+    font-size:13px;
+}
+
+.field input:hover,
+.field select:hover{
+    border-color:rgba(31,27,22,.28);
+}
+
+.field input:focus,
+.field select:focus{
+    outline:none;
+    border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(46,106,166,.16);
+}
+
+.field input[aria-invalid="true"]{
+    border-color:var(--danger);
+}
+
+.hint{
+    margin-top:8px;
+    font-size:12px;
+    line-height:16px;
+    color:var(--muted);
+}
+
+.field-error{
+    margin-top:8px;
+    font-size:13px;
+    line-height:20px;
+    color:var(--danger);
+}
+
+/* calibration: two raw values, each can take the sensor's current reading */
+.calibration{
+    margin-top:20px;
+    padding-top:20px;
+    border-top:1px solid var(--hairline);
+}
+
+.calibration-title{
+    font-size:13px;
+    line-height:20px;
+    font-weight:500;
+}
+
+.calibration .hint{
+    margin-top:4px;
+}
+
+.current-raw{
+    margin-top:12px;
+    padding:8px 12px;
+    border-radius:8px;
+    background:var(--raised);
+}
+
+.cal-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+    margin-top:12px;
+}
+
+.cal-grid .field + .field{
+    margin-top:0;
+}
+
+.cal-grid input{
+    font-family:var(--mono);
+    font-size:13px;
+    font-variant-numeric:tabular-nums;
+}
+
+.cal-grid .btn{
+    width:100%;
+    margin-top:8px;
+}
+
+.form-actions{
+    display:flex;
+    gap:8px;
+    margin-top:20px;
+}
+
+.form-message{
+    margin-top:12px;
+    font-size:13px;
+    line-height:20px;
+    color:var(--text-2);
+}
+
+.form-message.error{
+    color:var(--danger);
+}
+
+/* ===== sensor connection ===== */
+.connect{
+    padding:20px;
+}
+
+.connect p,
+.connect li{
+    font-size:13px;
+    line-height:20px;
+    color:var(--text-2);
+}
+
+.connect .panel-title{
+    margin-bottom:8px;
+}
+
+.connect ol{
+    margin-top:8px;
+    padding-left:20px;
+}
+
+.connect li + li{
+    margin-top:4px;
+}
+
+.connect code{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--text);
+}
+
+.unassigned{
+    margin-top:16px;
+    padding-top:16px;
+    border-top:1px solid var(--hairline);
+}
+
+.unassigned-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    margin-top:8px;
+}
+
+.unassigned-row .mono{
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+
+.unassigned-row .row-actions{
+    flex:0 0 auto;
+}
+
+@media (max-width:840px){
+    .layout{ grid-template-columns:1fr; }
+    .col-seen{ display:none; }
+    .plant-table th, .plant-table td{ padding-left:16px; padding-right:16px; }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <header class="top">
+        <a class="brand" href="/overview">
+            <svg class="mark" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 18V9"/>
+                <path d="M10 11C10 7 7 5 3 5c0 4 3 6 7 6z"/>
+                <path d="M10 9c0-3.5 2.5-6 7-6 0 4-3 6-7 6z"/>
+            </svg>
+            <span class="wordmark">EaRth</span>
+            <span class="product">Plant monitor</span>
+        </a>
+        <nav class="tabs">
+            <a class="tab" href="/overview">Overview</a>
+            <a class="tab" href="/manage" aria-current="page">Manage</a>
+        </nav>
+        <div id="live" class="live"><span class="live-dot"></span><span id="liveText" class="live-text">Live sensor data</span></div>
+    </header>
+
+    <div class="page-head">
+        <h1 class="page-title">Manage plants</h1>
+        <p class="page-meta">Add plants, link each one to the sensor in its pot and calibrate it</p>
+    </div>
+
+    <div class="layout">
+
+        <section class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Plants</h2>
+                <span id="count" class="panel-count"></span>
+            </div>
+            <table class="plant-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Sensor</th>
+                        <th class="col-seen">Last reading</th>
+                        <th><span hidden>Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+            <p id="listEmpty" class="list-empty" hidden>No plants yet. Add your first one with the form</p>
+        </section>
+
+        <aside class="side">
+            <form id="plantForm" class="panel form" novalidate>
+                <h2 id="formTitle" class="panel-title">Add plant</h2>
+
+                <div class="field">
+                    <label for="fName">Name</label>
+                    <input id="fName" name="name" maxlength="80" autocomplete="off" required aria-describedby="eName">
+                    <p id="eName" class="field-error" hidden></p>
+                </div>
+
+                <div class="field">
+                    <label for="fDevice">Sensor <span class="optional">optional</span></label>
+                    <select id="fDevice" name="device_id" aria-describedby="hDevice eDevice"></select>
+                    <p id="hDevice" class="hint">Sensors show up here after their first reading</p>
+                    <p id="eDevice" class="field-error" hidden></p>
+                </div>
+
+                <div class="field">
+                    <label for="fLocation">Location <span class="optional">optional</span></label>
+                    <input id="fLocation" name="location" maxlength="80" autocomplete="off" aria-describedby="eLocation">
+                    <p id="eLocation" class="field-error" hidden></p>
+                </div>
+
+                <div class="calibration">
+                    <div class="calibration-title">Calibration</div>
+                    <p class="hint">Hold the sensor in dry soil and set the dry value, then in freshly watered soil for the wet value. Press the sensor's reset button for a fresh reading</p>
+
+                    <div id="currentRaw" class="current-raw mono" hidden></div>
+
+                    <div class="cal-grid">
+                        <div class="field">
+                            <label for="fDry">Raw when dry</label>
+                            <input id="fDry" name="raw_dry" inputmode="numeric" autocomplete="off" aria-describedby="eDry">
+                            <button id="setDry" class="btn btn-sm" type="button" disabled>Use current</button>
+                            <p id="eDry" class="field-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label for="fWet">Raw when wet</label>
+                            <input id="fWet" name="raw_wet" inputmode="numeric" autocomplete="off" aria-describedby="eWet">
+                            <button id="setWet" class="btn btn-sm" type="button" disabled>Use current</button>
+                            <p id="eWet" class="field-error" hidden></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button id="submitBtn" class="btn btn-primary" type="submit">Add plant</button>
+                    <button id="cancelBtn" class="btn btn-quiet" type="button" hidden>Cancel</button>
+                </div>
+                <p id="formMessage" class="form-message" role="status" aria-live="polite"></p>
+            </form>
+
+            <section class="panel connect">
+                <h2 class="panel-title">Connect a sensor</h2>
+                <ol>
+                    <li>Flash the EaRth firmware from <code>docs/README.md</code>, it is the same for every sensor</li>
+                    <li>Join the WiFi <code>EaRth-Sensor-…</code> with your phone and choose your home WiFi</li>
+                    <li>The sensor finds this server by itself and shows up below</li>
+                </ol>
+
+                <div id="unassigned" class="unassigned">
+                    <p>Sensors without a plant</p>
+                    <div id="unassignedList"></div>
+                    <p id="unassignedEmpty" class="hint">None right now</p>
+                </div>
+            </section>
+        </aside>
+
+    </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+
+const DEFAULT_DRY = 3200;
+const DEFAULT_WET = 1500;
+
+const form = document.getElementById("plantForm");
+const fields = { name:"fName", device_id:"fDevice", location:"fLocation", raw_dry:"fDry", raw_wet:"fWet" };
+const errors = { name:"eName", device_id:"eDevice", location:"eLocation", raw_dry:"eDry", raw_wet:"eWet" };
+let plants = [];
+let sensors = [];
+let editingId = null;
+let confirmingId = null;
+
+function el(tag, props = {}, ...children){
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.filter((child) => child !== null && child !== undefined));
+    return node;
+}
+
+function input(field){ return document.getElementById(fields[field]); }
+
+function setError(field, message){
+    const error = document.getElementById(errors[field]);
+    error.textContent = message || "";
+    error.hidden = !message;
+    input(field).setAttribute("aria-invalid", message ? "true" : "false");
+}
+
+function clearErrors(){
+    Object.keys(fields).forEach((field) => setError(field, ""));
+}
+
+function message(text, isError){
+    const node = document.getElementById("formMessage");
+    node.textContent = text || "";
+    node.classList.toggle("error", !!isError);
+}
+
+function sensorFor(deviceId){
+    return sensors.find((sensor) => sensor.device_id === deviceId);
+}
+
+/* ===== list ===== */
+function renderRows(){
+    const rows = document.getElementById("rows");
+    rows.replaceChildren(...plants.map(({ plant, reading }) => {
+        if(confirmingId === plant.id){
+            return el("tr", { className:"row confirming" },
+                el("td", { colSpan:4 },
+                    el("div", { className:"confirm" },
+                        el("span", { className:"confirm-text", textContent:"Delete " + plant.name + "? Its sensor readings are kept" }),
+                        el("div", { className:"row-actions" },
+                            el("button", { className:"btn btn-danger btn-sm", type:"button", textContent:"Delete " + plant.name, onclick:() => removePlant(plant) }),
+                            el("button", { className:"btn btn-quiet btn-sm", type:"button", textContent:"Keep", onclick:() => { confirmingId = null; renderRows(); } })))));
+        }
+
+        return el("tr", { className:"row" + (editingId === plant.id ? " editing" : "") },
+            el("td", {},
+                el("div", { className:"row-name" }, el("a", { href:"/plant/" + encodeURIComponent(plant.id), textContent:plant.name })),
+                plant.location ? el("div", { className:"row-location", textContent:plant.location }) : null),
+            el("td", {}, el("span", { className:"mono" + (plant.device_id ? "" : " none"), textContent:plant.device_id || "None" })),
+            el("td", { className:"col-seen" }, el("span", { className:"mono" + (reading ? "" : " none"), textContent:reading ? timeAgo(reading.received_at) : "Never" })),
+            el("td", {},
+                el("div", { className:"row-actions" },
+                    el("button", { className:"btn btn-quiet btn-sm", type:"button", textContent:"Edit", onclick:() => startEdit(plant) }),
+                    el("button", { className:"btn btn-quiet btn-sm", type:"button", textContent:"Delete", onclick:() => { confirmingId = plant.id; renderRows(); } }))));
+    }));
+
+    document.getElementById("count").textContent = plants.length || "";
+    document.getElementById("listEmpty").hidden = plants.length > 0;
+    rows.closest("table").hidden = plants.length === 0;
+
+    // the confirm button gets focus so a keyboard user can answer right away
+    if(confirmingId){
+        const danger = rows.querySelector(".btn-danger");
+        if(danger) danger.focus();
+    }
+}
+
+function sensorLabel(sensor){
+    return sensor.received_at ? sensor.device_id + " · " + timeAgo(sensor.received_at) : sensor.device_id;
+}
+
+function renderSensorSelect(){
+    const select = input("device_id");
+    const current = select.value;
+    const editing = plants.find(({ plant }) => plant.id === editingId);
+    const own = editing ? editing.plant.device_id : "";
+
+    const options = [el("option", { value:"", textContent:"No sensor" })];
+    sensors
+        .filter((sensor) => !sensor.plant_id || sensor.plant_id === editingId)
+        .forEach((sensor) => options.push(el("option", { value:sensor.device_id, textContent:sensor.device_id })));
+    // a sensor that is linked but has never sent stays selectable
+    if(own && !options.some((option) => option.value === own)){
+        options.push(el("option", { value:own, textContent:own + " · no readings yet" }));
+    }
+    select.replaceChildren(...options);
+    select.value = options.some((option) => option.value === current) ? current : "";
+    renderCurrentRaw();
+}
+
+function renderCurrentRaw(){
+    const sensor = sensorFor(input("device_id").value);
+    const raw = sensor ? sensor.raw : null;
+    const box = document.getElementById("currentRaw");
+    const has = raw !== null && raw !== undefined;
+    box.hidden = !has;
+    box.textContent = has ? "Current raw value " + raw + " · " + timeAgo(sensor.received_at) : "";
+    document.getElementById("setDry").disabled = !has;
+    document.getElementById("setWet").disabled = !has;
+}
+
+function renderSensors(){
+    renderSensorSelect();
+
+    const unassigned = sensors.filter((sensor) => !sensor.plant_id);
+    document.getElementById("unassignedEmpty").hidden = unassigned.length > 0;
+    document.getElementById("unassignedList").replaceChildren(...unassigned.map((sensor) =>
+        el("div", { className:"unassigned-row" },
+            el("span", { className:"mono", textContent:sensorLabel(sensor) }),
+            el("div", { className:"row-actions" },
+                el("button", { className:"btn btn-sm", type:"button", textContent:"Use", onclick:() => {
+                    input("device_id").value = sensor.device_id;
+                    setError("device_id", "");
+                    renderCurrentRaw();
+                    input("name").focus();
+                } }),
+                el("button", { className:"btn btn-quiet btn-sm", type:"button", textContent:"Forget", title:"Remove until it sends again", onclick:() => forgetSensor(sensor) })))));
+}
+
+async function load(){
+    try{
+        [plants, sensors] = await Promise.all([
+            api("GET", "/api/plants?t=" + Date.now()),
+            api("GET", "/api/sensors?t=" + Date.now()),
+        ]);
+        renderRows();
+        renderSensors();
+        setLive(true);
+    } catch(error){
+        console.error(error);
+        setLive(false);
+    }
+}
+
+/* ===== form ===== */
+function setCalibration(dry, wet){
+    input("raw_dry").value = dry;
+    input("raw_wet").value = wet;
+}
+
+function startEdit(plant){
+    editingId = plant.id;
+    confirmingId = null;
+    clearErrors();
+    message("");
+    input("name").value = plant.name;
+    input("location").value = plant.location || "";
+    setCalibration(plant.raw_dry ?? DEFAULT_DRY, plant.raw_wet ?? DEFAULT_WET);
+    document.getElementById("formTitle").textContent = "Edit " + plant.name;
+    document.getElementById("submitBtn").textContent = "Save changes";
+    document.getElementById("cancelBtn").hidden = false;
+    renderRows();
+    renderSensorSelect();
+    input("device_id").value = plant.device_id || "";
+    renderCurrentRaw();
+    input("name").focus();
+}
+
+function resetForm(){
+    editingId = null;
+    form.reset();
+    clearErrors();
+    setCalibration(DEFAULT_DRY, DEFAULT_WET);
+    document.getElementById("formTitle").textContent = "Add plant";
+    document.getElementById("submitBtn").textContent = "Add plant";
+    document.getElementById("cancelBtn").hidden = true;
+    renderRows();
+    renderSensors();
+}
+
+function validateName(){
+    const empty = input("name").value.trim() === "";
+    setError("name", empty ? "Enter a name for the plant" : "");
+    return !empty;
+}
+
+function validateRaw(field){
+    const value = input(field).value.trim();
+    const ok = /^\d+$/.test(value) && Number(value) <= 4095;
+    setError(field, ok ? "" : "Use a whole number between 0 and 4095");
+    return ok;
+}
+
+input("name").addEventListener("blur", () => { if(input("name").value !== "") validateName(); });
+["raw_dry", "raw_wet"].forEach((field) => input(field).addEventListener("blur", () => validateRaw(field)));
+Object.keys(fields).forEach((field) => input(field).addEventListener("input", () => setError(field, "")));
+input("device_id").addEventListener("change", renderCurrentRaw);
+
+function useCurrent(field){
+    const sensor = sensorFor(input("device_id").value);
+    if(!sensor || sensor.raw === null || sensor.raw === undefined) return;
+    input(field).value = sensor.raw;
+    setError(field, "");
+}
+
+document.getElementById("setDry").addEventListener("click", () => useCurrent("raw_dry"));
+document.getElementById("setWet").addEventListener("click", () => useCurrent("raw_wet"));
+document.getElementById("cancelBtn").addEventListener("click", () => { resetForm(); message(""); });
+
+form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    message("");
+    const valid = [validateName(), validateRaw("raw_dry"), validateRaw("raw_wet")];
+    if(valid.includes(false)){
+        const first = ["name", "raw_dry", "raw_wet"][valid.indexOf(false)];
+        input(first).focus();
+        return;
+    }
+
+    const body = {
+        name: input("name").value.trim(),
+        device_id: input("device_id").value,
+        location: input("location").value.trim(),
+        raw_dry: Number(input("raw_dry").value),
+        raw_wet: Number(input("raw_wet").value),
+    };
+    const button = document.getElementById("submitBtn");
+    button.disabled = true;
+
+    try{
+        if(editingId){
+            await api("PUT", "/api/plants/" + encodeURIComponent(editingId), body);
+            message("Saved " + body.name);
+        } else {
+            await api("POST", "/api/plants", body);
+            message("Added " + body.name + ". It now shows on the overview");
+        }
+        resetForm();
+        await load();
+        input("name").focus();
+    } catch(error){
+        if(error.field && fields[error.field]){
+            setError(error.field, error.message);
+            input(error.field).focus();
+        } else {
+            message(error.status ? error.message : "Could not reach the server. Check that it is running and try again", true);
+        }
+    } finally {
+        button.disabled = false;
+    }
+});
+
+async function removePlant(plant){
+    try{
+        await api("DELETE", "/api/plants/" + encodeURIComponent(plant.id));
+        confirmingId = null;
+        if(editingId === plant.id) resetForm();
+        message("Deleted " + plant.name + ". Its sensor readings are kept");
+        await load();
+    } catch(error){
+        confirmingId = null;
+        renderRows();
+        message(error.status ? error.message : "Could not reach the server. Check that it is running and try again", true);
+    }
+}
+
+async function forgetSensor(sensor){
+    try{
+        await api("DELETE", "/api/sensors/" + encodeURIComponent(sensor.device_id));
+        message("Forgot " + sensor.device_id + ". It shows up again with its next reading");
+        await load();
+    } catch(error){
+        message(error.status ? error.message : "Could not reach the server. Check that it is running and try again", true);
+    }
+}
+
+document.addEventListener("keydown", (event) => {
+    if(event.key === "Escape" && confirmingId){ confirmingId = null; renderRows(); }
+});
+
+setCalibration(DEFAULT_DRY, DEFAULT_WET);
+load();
+
+// refresh sensors and reading times, but never while someone is working in the list or the form
+setInterval(() => {
+    const busy = document.getElementById("rows").contains(document.activeElement) || form.contains(document.activeElement);
+    if(!confirmingId && !busy) load();
+    else if(form.contains(document.activeElement)) api("GET", "/api/sensors?t=" + Date.now()).then((list) => { sensors = list; renderCurrentRaw(); }).catch(() => {});
+}, 5000);
+
+</script>
+
+</body>
+</html>

@@ -25,63 +25,66 @@ def postRes():
         json.dump(info,file ,indent=4,ensure_ascii=False)
         
     
-def Trocken():
-    global text
-    text = (
-        f"⚠️ {name} benötigt dringend Wasser. "
-        "Die Erde ist zu trocken und die Pflanze sollte möglichst bald gegossen werden, "
-        "damit sie gesund bleibt."
-  
-    )
-    postRes()
-
-
-def Normal():
-    global text
-    text = (
-        f"✅ {name} geht es hervorragend. "
-        "Die Bodenfeuchtigkeit ist optimal und die Pflanze befindet sich in einem gesunden Zustand. "
-        "Im Moment ist kein Gießen erforderlich."
-      
-    )
-    postRes()
-
-
-def SehrFeucht():
-    global text
-    text = (
-        f"💧 {name} hat aktuell ausreichend Wasser. "
-        "Die Erde ist etwas feuchter als ideal. Bitte vor dem nächsten Gießen warten, "
-        "damit die Wurzeln nicht zu nass werden."
- 
-    )
-    postRes()
-
-
-################# Temp ##########################
-
-def wueste():
-    global text
-    text = (
-        f"🚨 {name} ist extrem trocken! "
+TEXTS = {
+    "wueste": (
+        "🚨 {name} ist extrem trocken! "
         "Die Bodenfeuchtigkeit ist kritisch niedrig. "
         "Bitte die Pflanze sofort gründlich gießen, um Trockenschäden zu vermeiden."
-  
-    )
-    postRes()
-    
-
-
-def wasser():
-    global text
-    text = (
-        f"🌊 {name} hat deutlich zu viel Wasser. "
+    ),
+    "trocken": (
+        "⚠️ {name} benötigt dringend Wasser. "
+        "Die Erde ist zu trocken und die Pflanze sollte möglichst bald gegossen werden, "
+        "damit sie gesund bleibt."
+    ),
+    "normal": (
+        "✅ {name} geht es hervorragend. "
+        "Die Bodenfeuchtigkeit ist optimal und die Pflanze befindet sich in einem gesunden Zustand. "
+        "Im Moment ist kein Gießen erforderlich."
+    ),
+    "feucht": (
+        "💧 {name} hat aktuell ausreichend Wasser. "
+        "Die Erde ist etwas feuchter als ideal. Bitte vor dem nächsten Gießen warten, "
+        "damit die Wurzeln nicht zu nass werden."
+    ),
+    "wasser": (
+        "🌊 {name} hat deutlich zu viel Wasser. "
         "Die Erde ist stark durchnässt. Bitte vorerst nicht mehr gießen und überschüssiges Wasser "
         "ablaufen lassen, um Staunässe und Wurzelfäule zu verhindern."
+    ),
+}
 
 
-    )
-    postRes()
+def status_text(name, value):
+    """German status text for a raw soil reading, None when the value is out of range"""
+    if value >= 3500:
+        key = "wueste"
+    elif 3000 <= value < 3500:
+        key = "trocken"
+    elif 1800 <= value < 3000:
+        key = "normal"
+    elif 900 <= value < 1800:
+        key = "feucht"
+    elif 0 <= value < 900:
+        key = "wasser"
+    else:
+        return None
+    return TEXTS[key].format(name=name)
+
+
+def status_text_percent(name, percent):
+    """the same texts for a calibrated moisture percentage, used for sensors set up on the website"""
+    if percent <= 10:
+        key = "wueste"
+    elif percent <= 20:
+        key = "trocken"
+    elif percent < 75:
+        key = "normal"
+    elif percent < 90:
+        key = "feucht"
+    else:
+        key = "wasser"
+    return TEXTS[key].format(name=name)
+
 
 ###############################################
     
@@ -122,16 +125,10 @@ def start():
             #time.sleep(300 * 3) # 15 min
             time.sleep(2)
 
-            if value >= 3500:
-                wueste()
-            elif 3000 <= value < 3500:
-                Trocken()
-            elif 1800 <= value < 3000:
-                Normal()
-            elif 900 <= value < 1800:
-                SehrFeucht()
-            elif 0 <= value < 900:
-                wasser()
+            global text
+            text = status_text(name, value)
+            if text:
+                postRes()
                 
                 
         except Exception as error:
@@ -142,4 +139,5 @@ def start():
 
     
 
-start()
+if __name__ == "__main__":
+    start()

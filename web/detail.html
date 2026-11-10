@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EaRth Plant Monitor</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/base.css">
+
+<style>
+
+.back{
+    display:inline-flex;
+    align-items:center;
+    gap:4px;
+    height:32px;
+    margin:8px 0 8px -8px;
+    padding:0 8px;
+    border-radius:8px;
+    font-size:14px;
+    color:var(--text-2);
+    text-decoration:none;
+    transition:background-color .15s var(--ease), color .15s var(--ease);
+}
+
+.back:hover{
+    background:var(--raised);
+    color:var(--text);
+}
+
+.back svg{
+    width:16px;
+    height:16px;
+}
+
+.name-row{
+    display:flex;
+    align-items:center;
+    gap:16px;
+    flex-wrap:wrap;
+}
+
+.plant-name{
+    font-size:32px;
+    line-height:40px;
+    font-weight:500;
+}
+
+.device-id{
+    margin-top:4px;
+    font-family:var(--mono);
+    font-size:12px;
+    line-height:16px;
+    color:var(--muted);
+}
+
+.status-text{
+    margin-top:16px;
+    max-width:64ch;
+    color:var(--text-2);
+    transition:opacity .18s var(--ease);
+}
+
+/* ===== gauge: pot cross-section with threshold scale ===== */
+.gauge{
+    display:flex;
+    align-items:center;
+    gap:48px;
+    margin-top:40px;
+    padding-top:40px;
+    border-top:1px solid var(--hairline);
+}
+
+.pot-fig{
+    position:relative;
+    flex:0 0 auto;
+    width:284px;
+    height:256px;
+}
+
+.pot{
+    position:absolute;
+    left:0;
+    top:0;
+    width:216px;
+    height:256px;
+}
+
+.pot-rim{
+    position:relative;
+    z-index:2;
+    height:24px;
+    border-radius:6px;
+    background:linear-gradient(var(--clay), var(--clay-rim));
+    box-shadow:0 2px 0 rgba(31,27,22,.12);
+}
+
+.pot-body{
+    position:relative;
+    margin:0 12px;
+    height:232px;
+    background:linear-gradient(90deg, #a95a38, var(--clay) 30%, var(--clay) 70%, #a95a38);
+    clip-path:polygon(0 0, 100% 0, 90% 100%, 10% 100%);
+}
+
+.soil{
+    position:absolute;
+    top:0;
+    left:10px;
+    right:10px;
+    bottom:12px;
+    overflow:hidden;
+    clip-path:polygon(0 0, 100% 0, 89.4% 100%, 10.6% 100%);
+    background:
+        radial-gradient(circle at 30% 40%, rgba(90,62,36,.22) 0 1px, transparent 1.5px),
+        radial-gradient(circle at 70% 70%, rgba(90,62,36,.16) 0 1px, transparent 1.5px),
+        var(--soil-dry);
+    background-size:12px 12px, 16px 16px, auto;
+    transition:background-color .6s var(--ease);
+}
+
+.soil-wet{
+    position:absolute;
+    inset:0;
+    background:
+        radial-gradient(circle at 40% 30%, rgba(255,240,220,.08) 0 1px, transparent 1.5px),
+        linear-gradient(#634b35, #4a3726);
+    background-size:12px 12px, auto;
+    border-top:2px solid var(--accent);
+    transform:translateY(100%);
+    transition:transform .6s var(--ease), border-top-width .6s var(--ease), opacity .3s var(--ease);
+}
+
+.pot.wet .soil-wet{
+    border-top-width:12px;
+    border-top-color:#4f86bf;
+}
+
+.pot.dry .soil{
+    background:
+        repeating-linear-gradient(112deg, transparent 0 12px, rgba(90,62,36,.32) 12px 13.5px),
+        repeating-linear-gradient(20deg, transparent 0 16px, rgba(90,62,36,.26) 16px 17.5px),
+        #ddc8a4;
+}
+
+.pot.nodata .soil,
+.pot.stale .soil{ background:var(--raised); }
+
+.pot.nodata .soil-wet,
+.pot.stale .soil-wet{ opacity:0; }
+
+.threshold{
+    position:absolute;
+    left:0;
+    right:0;
+    border-top:1px dashed rgba(253,251,247,.7);
+    z-index:1;
+}
+
+.scale{
+    position:absolute;
+    left:228px;
+    top:24px;
+    width:56px;
+    height:220px;
+    font-family:var(--mono);
+    font-size:12px;
+    line-height:16px;
+    color:var(--muted);
+}
+
+.scale::before{
+    content:"";
+    position:absolute;
+    left:0;
+    top:0;
+    bottom:0;
+    width:4px;
+    background:repeating-linear-gradient(to top, var(--muted) 0 1px, transparent 1px 10%);
+    opacity:.5;
+}
+
+.scale span{
+    position:absolute;
+    left:12px;
+    transform:translateY(50%);
+    font-variant-numeric:tabular-nums;
+}
+
+.scale .mark-line{
+    position:absolute;
+    left:-16px;
+    width:24px;
+    border-top:1px dashed var(--muted);
+}
+
+/* ===== reading and trend ===== */
+.reading{
+    flex:1;
+    min-width:0;
+}
+
+.reading-figure{
+    font-size:64px;
+    line-height:64px;
+    font-weight:500;
+    letter-spacing:-.03em;
+    font-variant-numeric:tabular-nums;
+}
+
+.reading-figure .unit{
+    font-size:32px;
+    letter-spacing:0;
+    color:var(--text-2);
+    margin-left:4px;
+}
+
+.reading-label{
+    margin-top:8px;
+    color:var(--text-2);
+}
+
+.trend{
+    margin-top:32px;
+}
+
+.trend-head{
+    display:flex;
+    justify-content:space-between;
+    font-size:13px;
+    line-height:20px;
+    color:var(--text-2);
+    margin-bottom:8px;
+}
+
+.trend-meta{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--muted);
+}
+
+canvas#sparkline{
+    display:block;
+    width:100%;
+    height:120px;
+}
+
+/* ===== metrics ===== */
+.metrics{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:1px;
+    margin-top:40px;
+    background:var(--hairline);
+    border:1px solid var(--hairline);
+    border-radius:12px;
+    overflow:hidden;
+}
+
+.metric{
+    background:var(--card);
+    padding:16px 20px;
+    transition:background-color .15s var(--ease);
+}
+
+.metric:hover{
+    background:var(--hover);
+}
+
+.metric-label{
+    font-size:13px;
+    line-height:20px;
+    color:var(--text-2);
+}
+
+.metric-value{
+    margin-top:4px;
+    font-size:28px;
+    line-height:32px;
+    font-weight:500;
+    font-variant-numeric:tabular-nums;
+    transition:color .18s var(--ease);
+}
+
+.metric-value.warn{ color:var(--warn); }
+.metric-value.danger{ color:var(--danger); }
+
+.metric-unit{
+    font-size:15px;
+    color:var(--text-2);
+    margin-left:4px;
+}
+
+.last-updated{
+    margin-top:24px;
+    font-family:var(--mono);
+    font-size:12px;
+    line-height:16px;
+    color:var(--muted);
+}
+
+.missing{
+    padding:48px 0;
+    text-align:center;
+    color:var(--text-2);
+}
+
+.missing .page-title{
+    color:var(--text);
+    margin-bottom:8px;
+}
+
+.missing .btn{
+    margin-top:24px;
+}
+
+@media (max-width:720px){
+    .plant-name{ font-size:28px; line-height:36px; }
+    .gauge{ flex-direction:column; align-items:flex-start; gap:32px; margin-top:32px; padding-top:32px; }
+    .reading{ width:100%; }
+    .reading-figure{ font-size:48px; line-height:48px; }
+    .metrics{ grid-template-columns:repeat(2,1fr); margin-top:32px; }
+    .metric{ padding:16px; }
+    .metric-value{ font-size:22px; line-height:28px; white-space:nowrap; }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <header class="top">
+        <a class="brand" href="/overview">
+            <svg class="mark" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 18V9"/>
+                <path d="M10 11C10 7 7 5 3 5c0 4 3 6 7 6z"/>
+                <path d="M10 9c0-3.5 2.5-6 7-6 0 4-3 6-7 6z"/>
+            </svg>
+            <span class="wordmark">EaRth</span>
+            <span class="product">Plant monitor</span>
+        </a>
+        <nav class="tabs">
+            <a class="tab" href="/overview" aria-current="page">Overview</a>
+            <a class="tab" href="/manage">Manage</a>
+        </nav>
+        <div id="live" class="live"><span class="live-dot"></span><span id="liveText" class="live-text">Live sensor data</span></div>
+    </header>
+
+    <a class="back" href="/overview">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        All plants
+    </a>
+
+    <main id="plantCard" class="card">
+
+        <section class="plant-head">
+            <div class="name-row">
+                <h1 id="plantName" class="plant-name">Loading</h1>
+                <span id="plantState" class="state"><span class="state-dot"></span><span id="stateLabel">Waiting</span></span>
+            </div>
+            <div id="deviceId" class="device-id">--</div>
+            <p id="statusText" class="status-text">Waiting for sensor data</p>
+        </section>
+
+        <section class="gauge">
+            <figure class="pot-fig">
+                <div id="pot" class="pot nodata" role="img" aria-label="Pot cross-section showing soil moisture">
+                    <div class="pot-rim"></div>
+                    <div class="pot-body">
+                        <div class="soil">
+                            <div id="soilWet" class="soil-wet"></div>
+                            <div class="threshold" style="bottom:20%"></div>
+                            <div class="threshold" style="bottom:90%"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="scale" aria-hidden="true">
+                    <span style="bottom:100%">100</span>
+                    <i class="mark-line" style="bottom:90%"></i><span style="bottom:90%">90 wet</span>
+                    <i class="mark-line" style="bottom:20%"></i><span style="bottom:20%">20 dry</span>
+                    <span style="bottom:0">0</span>
+                </div>
+            </figure>
+
+            <div class="reading">
+                <div class="reading-figure"><span id="waterPercent">--</span><span class="unit">%</span></div>
+                <div class="reading-label">Soil moisture</div>
+
+                <div class="trend">
+                    <div class="trend-head"><span>Moisture trend</span><span class="trend-meta">Last 30 readings</span></div>
+                    <canvas id="sparkline"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section class="metrics">
+            <div class="metric">
+                <div class="metric-label">Moisture</div>
+                <div class="metric-value"><span id="soilValue">--</span><span class="metric-unit">%</span></div>
+            </div>
+
+            <div class="metric">
+                <div class="metric-label">Raw sensor</div>
+                <div class="metric-value"><span id="rawValue">--</span></div>
+            </div>
+
+            <div class="metric">
+                <div class="metric-label">Temperature</div>
+                <div class="metric-value" id="tempMetric"><span id="tempValue">--</span><span class="metric-unit">°C</span></div>
+            </div>
+
+            <div class="metric">
+                <div class="metric-label">Humidity</div>
+                <div class="metric-value" id="humidMetric"><span id="humidValue">--</span><span class="metric-unit">%</span></div>
+            </div>
+
+            <div class="metric">
+                <div class="metric-label">Battery</div>
+                <div class="metric-value" id="battMetric"><span id="battValue">--</span><span class="metric-unit">V</span></div>
+            </div>
+
+            <div class="metric">
+                <div class="metric-label">Last watered</div>
+                <div class="metric-value"><span id="lastWatered">--</span></div>
+            </div>
+        </section>
+
+        <footer id="lastUpdated" class="last-updated">--</footer>
+
+    </main>
+
+    <main id="missing" class="card missing" hidden>
+        <h1 class="page-title">Plant not found</h1>
+        <p>It may have been deleted or renamed in Manage</p>
+        <a class="btn btn-primary" href="/overview">Show all plants</a>
+    </main>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+
+const PLANT_ID = decodeURIComponent(location.pathname.split("/")[2] || "");
+let lastState = "";
+let lastReading = null;
+const history = [];
+const HISTORY_MAX = 30;
+
+/* animate a number counting from current text to target */
+function animateNumber(el, target, decimals){
+    const start = parseFloat(el.textContent) || 0;
+    const end = parseFloat(target);
+    if(isNaN(end)){ el.textContent = "--"; return; }
+    const duration = 600;
+    const startTime = performance.now();
+
+    function step(now){
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const value = start + (end - start) * eased;
+        el.textContent = decimals ? value.toFixed(decimals) : Math.round(value);
+        if(progress < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+}
+
+function setMetricClass(el, value, lowWarn, lowDanger, highWarn, highDanger){
+    el.classList.remove("warn","danger","good");
+    if(isNaN(value)) return;
+    if(highDanger !== null && value >= highDanger) el.classList.add("danger");
+    else if(lowDanger !== null && value <= lowDanger) el.classList.add("danger");
+    else if(highWarn !== null && value >= highWarn) el.classList.add("warn");
+    else if(lowWarn !== null && value <= lowWarn) el.classList.add("warn");
+    else el.classList.add("good");
+}
+
+function drawSparkline(){
+    const canvas = document.getElementById("sparkline");
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if(canvas.width !== w * dpr || canvas.height !== h * dpr){
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const css = getComputedStyle(document.documentElement);
+    const accent = css.getPropertyValue("--accent").trim();
+    const muted = css.getPropertyValue("--muted").trim();
+    const left = 32, right = 32, top = 8, bottom = 8;
+    const plotW = w - left - right, plotH = h - top - bottom;
+    const y = (val) => top + plotH - (val / 100) * plotH;
+
+    ctx.font = "12px 'JetBrains Mono', monospace";
+    ctx.textBaseline = "middle";
+
+    // muted grid at 0, 50 and 100
+    ctx.strokeStyle = "rgba(31,27,22,.08)";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = muted;
+    [0, 50, 100].forEach((val) => {
+        ctx.beginPath();
+        ctx.moveTo(left, Math.round(y(val)) + .5);
+        ctx.lineTo(left + plotW, Math.round(y(val)) + .5);
+        ctx.stroke();
+        ctx.textAlign = "left";
+        ctx.fillText(String(val), 0, y(val));
+    });
+
+    // thresholds, same dashed marks as the pot scale
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = muted;
+    [[WET_AT, "wet"], [DRY_AT, "dry"]].forEach(([val, label]) => {
+        ctx.beginPath();
+        ctx.moveTo(left, Math.round(y(val)) + .5);
+        ctx.lineTo(left + plotW, Math.round(y(val)) + .5);
+        ctx.stroke();
+        ctx.textAlign = "right";
+        ctx.fillText(label, w, y(val));
+    });
+    ctx.setLineDash([]);
+
+    if(history.length === 0) return;
+
+    const stepX = plotW / (HISTORY_MAX - 1);
+    const offset = HISTORY_MAX - history.length;
+    const points = history.map((val, i) => [left + (offset + i) * stepX, y(val)]);
+
+    ctx.beginPath();
+    points.forEach(([px, py], i) => i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py));
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.lineTo(points[points.length - 1][0], top + plotH);
+    ctx.lineTo(points[0][0], top + plotH);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(46,106,166,.08)";
+    ctx.fill();
+
+    const [lx, ly] = points[points.length - 1];
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
+}
+
+async function loadData(){
+    try{
+        const { plant, reading } = await api("GET", "/api/plants/" + encodeURIComponent(PLANT_ID) + "?t=" + Date.now());
+        const state = JSON.stringify({ plant, reading });
+
+        if(state !== lastState){
+            lastState = state;
+            updateDashboard(plant, reading);
+        }
+
+        lastReading = reading;
+        if(reading){
+            const moisture = readingValues(reading).moisture;
+            if(!isNaN(moisture)){
+                history.push(moisture);
+                if(history.length > HISTORY_MAX) history.shift();
+            }
+        }
+        drawSparkline();
+        setLive(true);
+
+    } catch(error){
+        if(error.status === 404){
+            document.getElementById("plantCard").hidden = true;
+            document.getElementById("missing").hidden = false;
+            setLive(true);
+            return;
+        }
+        console.error(error);
+        setLive(false);
+    }
+}
+
+function formatDate(value){
+    const date = new Date(String(value).replace(" ", "T"));
+    if(isNaN(date)) return String(value).split(" ")[0];
+    return date.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" });
+}
+
+function updateDashboard(plant, reading){
+
+    document.title = plant.name + " · EaRth";
+    document.getElementById("plantName").textContent = plant.name;
+    document.getElementById("deviceId").textContent =
+        [plant.device_id ? "Sensor " + plant.device_id : "No sensor linked", plant.location].filter(Boolean).join(" · ");
+
+    const pot = document.getElementById("pot");
+    const wet = document.getElementById("soilWet");
+    const stateEl = document.getElementById("plantState");
+    const { key, label } = plantState(reading);
+
+    pot.classList.remove("wet", "dry", "healthy", "nodata", "stale");
+    pot.classList.add(key);
+    stateEl.classList.remove("healthy", "wet", "dry", "nodata", "stale");
+    stateEl.classList.add(key);
+    document.getElementById("stateLabel").textContent = label;
+
+    const values = reading ? readingValues(reading) : readingValues({});
+
+    animateNumber(document.getElementById("soilValue"), values.moisture, 0);
+    animateNumber(document.getElementById("rawValue"), values.raw, 0);
+    animateNumber(document.getElementById("waterPercent"), values.moisture, 0);
+
+    // the data text may start with a status emoji, the state dot carries that now
+    let statusMsg = reading && reading.text
+        ? reading.text.replace(/^\p{Extended_Pictographic}️?\s*/u, "")
+        : "Plant is healthy";
+    let level = isNaN(values.moisture) ? 0 : values.moisture;
+
+    if(key === "nodata"){
+        statusMsg = plant.device_id
+            ? "No readings from sensor " + plant.device_id + " yet"
+            : "Link a sensor to this plant in Manage to see its readings";
+    } else if(key === "stale"){
+        statusMsg = "The sensor has not sent a reading for " + timeAgo(reading.received_at).replace(" ago", "");
+    } else if(key === "wet"){
+        statusMsg = "Too much water, the plant is drowning";
+        level = 100;
+    } else if(key === "dry"){
+        statusMsg = "The plant is extremely dry";
+        level = 14;
+    }
+
+    wet.style.transform = "translateY(" + (100 - Math.max(0, Math.min(100, level))) + "%)";
+
+    const statusEl = document.getElementById("statusText");
+    if(statusEl.textContent !== statusMsg){
+        statusEl.style.opacity = 0;
+        setTimeout(() => {
+            statusEl.textContent = statusMsg;
+            statusEl.style.opacity = 1;
+        }, 180);
+    }
+
+    animateNumber(document.getElementById("tempValue"), values.temperature, 1);
+    setMetricClass(document.getElementById("tempMetric"), values.temperature, 10, 5, 32, 38);
+
+    animateNumber(document.getElementById("humidValue"), values.humidity, 0);
+    setMetricClass(document.getElementById("humidMetric"), values.humidity, 25, 15, 80, 90);
+
+    animateNumber(document.getElementById("battValue"), values.battery, 2);
+    setMetricClass(document.getElementById("battMetric"), values.battery, 3.5, 3.2, null, null);
+
+    document.getElementById("lastWatered").textContent =
+        reading && reading.last_watered ? formatDate(reading.last_watered) : "--";
+}
+
+function tickClock(){
+    const el = document.getElementById("lastUpdated");
+    el.textContent = lastReading ? "Last reading " + timeAgo(lastReading.received_at) : "--";
+}
+
+window.addEventListener("resize", drawSparkline);
+
+loadData();
+setInterval(loadData, 1000);
+setInterval(tickClock, 1000);
+
+</script>
+
+</body>
+</html>
