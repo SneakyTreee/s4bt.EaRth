@@ -10,7 +10,7 @@ No cloud, no account, no app.
 ![Status](https://img.shields.io/badge/status-in_development-f0ad4e?style=flat-square)
 ![Python](https://img.shields.io/badge/python-3.8+-3776AB?style=flat-square&logo=python&logoColor=white)
 ![ESP32](https://img.shields.io/badge/ESP32-Arduino-E7352C?style=flat-square&logo=espressif&logoColor=white)
-![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f?style=flat-square)
+![Database](https://img.shields.io/badge/database-MySQL_/_MariaDB-4479A1?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-555?style=flat-square)
 
 [**Quick start**](#-quick-start) · [**Setup guide**](docs/SETUP.md) · [**Hardware**](docs/Hardware.md) · [**Roadmap**](docs/ROADMAP.md)
@@ -33,7 +33,8 @@ No cloud, no account, no app.
 | 🔁 **One firmware for all** | Every ESP32 runs the same code and gets its ID from its own chip, e.g. `earth-3fa2c1`. |
 | 🎚️ **Calibrate in the browser** | Put the sensor in dry soil, click *Use current*, water, click again. Done. |
 | 🌡️ **Air readings, optional** | Plug in a BME280 and temperature and humidity show up automatically. |
-| 🪶 **Nothing to install** | The server is plain Python, standard library only. |
+| 🔋 **Battery-friendly sensors** | The ESP32-C3 firmware measures once an hour and deep-sleeps in between. |
+| 🪶 **Small server** | Plain Python with one dependency, the database driver. |
 
 ---
 
@@ -70,16 +71,17 @@ flowchart LR
         S["Soil sensor"] -->|analog| E["ESP32"]
         B["BME280<br>(optional)"] -.->|I²C| E
     end
-    E -->|"UDP: EARTH?"| W
-    E -->|"POST /api/readings"| W["🐍 webserver.py"]
-    W --> J[("plants.json<br>readings.json")]
+    E -->|"INSERT (ESP32-C3)"| D[("MySQL / MariaDB<br>readings, plants")]
+    E -.->|"POST /api/readings"| W["🐍 webserver.py"]
+    W <--> D
     W --> UI["🖥️ /overview<br>/plant/:id<br>/manage"]
 ```
 
-1. **The sensor reads the soil** and finds the server by asking the network `EARTH?` over UDP.
-2. **The server answers** with its port, and the sensor posts its raw reading.
-3. **The website** turns the raw value into a percentage with that plant's calibration.
-4. **The server replies** with the time until the next reading, currently 5 minutes.
+1. **The sensor wakes up once an hour**, reads the soil and writes the raw value straight into the `readings` table. Then it switches everything off and deep-sleeps.
+2. **The website** reads the newest reading of every sensor from the database and turns it into a percentage with that plant's calibration.
+3. **Plants and calibration** live in the `plants` table and are edited on the Manage page.
+
+Sensors without database access can still post to `/api/readings`; the older firmware in [`docs/sensor.c++`](docs/sensor.c++) finds the server by asking the network `EARTH?` over UDP.
 
 <details>
 <summary>✏️ <b>First concept sketch</b></summary>
@@ -93,17 +95,26 @@ flowchart LR
 
 ## 🚀 Quick start
 
-**1. Start the server.** No `pip install` needed.
+**1. Prepare the database** (MySQL or MariaDB). Create a database, load the tables and create the two users described at the end of [`schema.sql`](schema.sql):
+
+```bash
+sudo mysql -e "CREATE DATABASE IF NOT EXISTS plant"
+sudo mysql plant < schema.sql
+```
+
+**2. Start the server.**
 
 ```bash
 git clone https://github.com/SneakyTreee/s4bt.EaRth.git
 cd s4bt.EaRth
-python start.py
+cp .env.example .env          # then fill in the database user
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python start.py
 ```
 
-**2. Open the dashboard** at [`http://localhost:8080`](http://localhost:8080). From other devices, use your computer's IP (`hostname -I`).
+**3. Open the dashboard** at [`http://localhost:8080`](http://localhost:8080). From other devices, use your computer's IP (`hostname -I`).
 
-**3. Try it without hardware.** Send a fake reading:
+**4. Try it without hardware.** Send a fake reading:
 
 ```bash
 curl -X POST http://localhost:8080/api/readings \
@@ -112,7 +123,7 @@ curl -X POST http://localhost:8080/api/readings \
 
 The sensor `test-01` now shows up under **Manage → Sensors without a plant**.
 
-**4. Add real sensors.** Flash [`docs/sensor.c++`](docs/sensor.c++) onto an ESP32 and follow the [**Setup guide**](docs/SETUP.md) for wiring, WiFi and calibration.
+**5. Add real sensors.** For an ESP32-C3, follow [**ESP32/README.md**](ESP32/README.md): it measures once an hour, writes to the database and sleeps. For an ESP32 DevKit with the older always-on firmware, see the [**Setup guide**](docs/SETUP.md).
 
 > [!TIP]
 > With a firewall, open `8080/tcp` for the website and `4210/udp` so sensors can find the server:
@@ -139,12 +150,14 @@ One sensor node per plant, about **15–25 €**:
 
 ```text
 s4bt.EaRth/
-├── start.py            Starts plantScan.py and webserver.py together
+├── start.py            Starts the server
 ├── webserver.py        Website, JSON API and sensor discovery
-├── plantScan.py        Status texts, reads data.json for the first sensor
-├── getData.py          Loads data.json
-├── plants.json         Your plants and their calibration, back this up
-├── data.json / res.json  Legacy input and output of plantScan.py
+├── db.py               Database access, settings from .env
+├── schema.sql          Tables and database users
+├── .env.example        Template for the .env
+├── plantScan.py        Status texts
+├── ESP32/              ESP32-C3 firmware (deep sleep, writes to the database)
+├── getData.py, data.json, res.json, plants.json   Legacy files from before the database, no longer read
 ├── web/                Overview, detail and manage pages
 └── docs/
     ├── Hardware.md     Shopping list

@@ -38,10 +38,14 @@
 
 ## 1. Start the server
 
+The server needs a MySQL or MariaDB database. Load the tables and create the users described at the end of [`schema.sql`](../schema.sql), then:
+
 ```bash
 git clone https://github.com/SneakyTreee/s4bt.EaRth.git
 cd s4bt.EaRth
-python start.py
+cp .env.example .env          # then fill in the database user
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python start.py
 ```
 
 Open [`http://localhost:8080`](http://localhost:8080). From your phone, use the computer's IP instead of `localhost`, `hostname -I` shows it.
@@ -159,14 +163,14 @@ Without calibration EaRth uses 3200 for dry and 1500 for wet.
 
 ## 🎉 Done
 
-Your plant is on the overview with its moisture and status. Readings arrive every 5 minutes.
+Your plant is on the overview with its moisture and status. Readings arrive once an hour.
 
 | Status | When |
 | --- | --- |
 | 🟢 Healthy | Between 20 % and 90 % |
 | 🟠 Too dry | 20 % or less |
 | 🔵 Too wet | 90 % or more |
-| ⚪ Offline | No reading for 30 minutes |
+| ⚪ Offline | No reading for 2.5 hours |
 
 ---
 

@@ -40,10 +40,21 @@ SELECT r.*
 FROM readings r
 JOIN (SELECT MAX(id) AS id FROM readings GROUP BY device_id) newest ON newest.id = r.id;
 
--- Empfohlen: ein eigener Benutzer fuer die Sensoren, der nur Messungen
--- einfuegen darf. Sein Passwort steht in der Firmware jedes Sensors.
--- Als Administrator ausfuehren, Passwort ersetzen, und die Zugangsdaten
--- in der .env eintragen:
+-- Benutzer. Als Administrator ausfuehren (sudo mysql) und die Passwoerter
+-- ersetzen. root kann sich ueber das Netz nicht anmelden.
 --
---   CREATE USER 'earth_sensor'@'%' IDENTIFIED BY 'hier-ein-passwort';
+-- Sensoren: duerfen nur Messungen einfuegen. Das Passwort steht in der
+-- Firmware jedes Sensors. Diese Zugangsdaten gehoeren in die .env auf dem
+-- Rechner, der die Sensoren flasht.
+--
+--   CREATE USER 'earth_sensor'@'%' IDENTIFIED BY 'sensor-passwort';
 --   GRANT INSERT ON plant.readings TO 'earth_sensor'@'%';
+--
+-- Website: liest Messungen und verwaltet Pflanzen. Diese Zugangsdaten
+-- gehoeren in die .env auf dem Server, auf dem webserver.py laeuft.
+--
+--   CREATE USER 'earth_web'@'%' IDENTIFIED BY 'web-passwort';
+--   GRANT SELECT, INSERT, UPDATE, DELETE ON plant.* TO 'earth_web'@'%';
+--
+-- Auf MySQL 8 braucht der Sensor-Benutzer das aeltere Anmeldeverfahren:
+--   CREATE USER 'earth_sensor'@'%' IDENTIFIED WITH mysql_native_password BY 'sensor-passwort';

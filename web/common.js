@@ -2,7 +2,8 @@
 
 const DRY_AT = 20;
 const WET_AT = 90;
-const STALE_AFTER_MIN = 30;
+/* sensors report once an hour, two missed readings in a row count as offline */
+const STALE_AFTER_MIN = 150;
 
 /* readings come from plantScan.py (res.json names) or straight from a sensor (data.json names) */
 function readingValues(reading){

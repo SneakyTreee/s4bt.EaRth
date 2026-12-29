@@ -1,22 +1,17 @@
 import json
-import os
 import re
 import socket
 import threading
-from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import db
 import plantScan
 
 
 BASE_DIR = Path(__file__).parent
 WEB_DIR = BASE_DIR / "web"
-RES_FILE = BASE_DIR / "res.json"
-DATA_FILE = BASE_DIR / "data.json"
-PLANTS_FILE = BASE_DIR / "plants.json"
-READINGS_FILE = BASE_DIR / "readings.json"
 
 PAGES = {
     "/": "overview.html",
@@ -36,33 +31,14 @@ FIELD_LIMITS = {"name": 80, "device_id": 64, "location": 80}
 DEFAULT_CALIBRATION = {"raw_dry": 3200, "raw_wet": 1500}
 RAW_MAX = 4095
 
-# sensors sleep this long between readings, they read it from the answer to every reading
-SENSOR_INTERVAL_S = 300
+# sensors that post to /api/readings sleep this long, they read it from the answer to every reading
+SENSOR_INTERVAL_S = 3600
 
 # sensors broadcast "EARTH?" on this port and the server answers "EARTH <http port>"
 DISCOVERY_PORT = 4210
 
-# one lock for every read-modify-write of plants.json and readings.json
+# one lock for every read-modify-write of the plants table
 lock = threading.Lock()
-
-
-def read_json(path, default):
-    try:
-        with open(path, "r", encoding="utf-8") as file:
-            return json.load(file)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return default
-
-
-def write_json(path, data):
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as file:
-        json.dump(data, file, indent=4, ensure_ascii=False)
-    os.replace(tmp, path)
-
-
-def now_iso():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def slugify(name):
@@ -79,36 +55,6 @@ def unique_id(name, plants):
     while candidate in taken:
         candidate, n = f"{base}-{n}", n + 1
     return candidate
-
-
-def load_plants():
-    """plants.json, seeded with the plant from data.json on first start"""
-    if not PLANTS_FILE.exists():
-        data = read_json(DATA_FILE, {})
-        plants = []
-        if data.get("plant_name"):
-            plants.append({
-                "id": slugify(data["plant_name"]),
-                "name": data["plant_name"],
-                "device_id": data.get("device-id", ""),
-                "location": "",
-                **DEFAULT_CALIBRATION,
-            })
-        write_json(PLANTS_FILE, plants)
-    return read_json(PLANTS_FILE, [])
-
-
-def sensor_readings():
-    """latest reading per sensor: posted readings plus the one plantScan.py writes to res.json"""
-    readings = dict(read_json(READINGS_FILE, {}))
-    res = read_json(RES_FILE, None)
-    if isinstance(res, dict) and res.get("device_id"):
-        res = dict(res)
-        res["received_at"] = datetime.fromtimestamp(RES_FILE.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
-        current = readings.get(res["device_id"])
-        if not current or current.get("received_at", "") < res["received_at"]:
-            readings[res["device_id"]] = res
-    return readings
 
 
 def moisture_percent(raw, plant):
@@ -138,6 +84,24 @@ def plant_view(plant, readings):
             elif isinstance(raw, (int, float)):
                 reading["text"] = plantScan.status_text(plant["name"], raw)
     return {"plant": plant, "reading": reading}
+
+
+def clean_reading(body):
+    """the columns of a posted reading, returns (values, None) or (None, (field, message))"""
+    values = {}
+    for column in db.READING_COLUMNS:
+        value = body.get(column)
+        if column == "soil_moisture_raw" and value is None:
+            value = body.get("soil_raw")
+        if value in ("", None):
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None, (column, "Send a number")
+        values[column] = value if column == "temperature" else round(value)
+    raw = values.get("soil_moisture_raw")
+    if raw is None or not 0 <= raw <= RAW_MAX:
+        return None, ("soil_moisture_raw", f"Include soil_moisture_raw between 0 and {RAW_MAX}")
+    return values, None
 
 
 def clean_plant(body, plants, current_id=None):
@@ -223,55 +187,69 @@ class PlantHandler(BaseHTTPRequestHandler):
         field, message = error
         self.send_error_json(409 if field == "device_id" else 400, message, field)
 
+    def guarded(self, handler):
+        """runs a request and answers database trouble with a clear error instead of a dropped connection"""
+        try:
+            handler()
+        except db.Error as error:
+            print(f"Database error: {error}")
+            self.send_error_json(503, "The database is not reachable")
+        except Exception as error:
+            self.send_error_json(500, str(error))
+
     # ===== methods =====
     def do_GET(self):
-        path, plant_id = self.route()
-
-        try:
-            if path in PAGES:
-                self.send_file(PAGES[path], "text/html; charset=utf-8")
-
-            elif re.fullmatch(r"/plant/[^/]+", path):
-                self.send_file("detail.html", "text/html; charset=utf-8")
-
-            elif path in STATIC:
-                self.send_file(*STATIC[path])
-
-            elif path == "/api/plants":
-                readings = sensor_readings()
-                self.send_json(200, [plant_view(plant, readings) for plant in load_plants()])
-
-            elif path.startswith("/api/plants/") and plant_id is not None:
-                plant = next((p for p in load_plants() if p["id"] == plant_id), None)
-                if plant is None:
-                    self.send_error_json(404, "Plant not found")
-                else:
-                    self.send_json(200, plant_view(plant, sensor_readings()))
-
-            elif path == "/api/sensors":
-                linked = {p["device_id"]: p["id"] for p in load_plants() if p["device_id"]}
-                sensors = [
-                    {
-                        "device_id": device,
-                        "received_at": reading.get("received_at"),
-                        "raw": reading.get("soil_moisture_raw", reading.get("soil_raw")),
-                        "plant_id": linked.get(device),
-                    }
-                    for device, reading in sorted(sensor_readings().items())
-                ]
-                self.send_json(200, sensors)
-
-            elif path == "/api/data":
-                # the single-plant feed from before, kept for anything still reading it
-                self.send_json(200, read_json(RES_FILE, {"error": "res.json missing"}))
-
-            else:
-                self.send_error_json(404, "Not found")
-
-        except Exception as e:
-            self.send_error_json(500, str(e))
+        self.guarded(self.handle_get)
 
     def do_POST(self):
+        self.guarded(self.handle_post)
+
+    def do_PUT(self):
+        self.guarded(self.handle_put)
+
+    def do_DELETE(self):
+        self.guarded(self.handle_delete)
+
+    def handle_get(self):
+        path, plant_id = self.route()
+
+        if path in PAGES:
+            self.send_file(PAGES[path], "text/html; charset=utf-8")
+
+        elif re.fullmatch(r"/plant/[^/]+", path):
+            self.send_file("detail.html", "text/html; charset=utf-8")
+
+        elif path in STATIC:
+            self.send_file(*STATIC[path])
+
+        elif path == "/api/plants":
+            readings = db.latest_readings()
+            self.send_json(200, [plant_view(plant, readings) for plant in db.plants()])
+
+        elif path.startswith("/api/plants/") and plant_id is not None:
+            plant = next((p for p in db.plants() if p["id"] == plant_id), None)
+            if plant is None:
+                self.send_error_json(404, "Plant not found")
+            else:
+                self.send_json(200, plant_view(plant, db.latest_readings()))
+
+        elif path == "/api/sensors":
+            linked = {p["device_id"]: p["id"] for p in db.plants() if p["device_id"]}
+            sensors = [
+                {
+                    "device_id": device,
+                    "received_at": reading.get("received_at"),
+                    "raw": reading.get("soil_moisture_raw", reading.get("soil_raw")),
+                    "plant_id": linked.get(device),
+                }
+                for device, reading in sorted(db.latest_readings().items())
+            ]
+            self.send_json(200, sensors)
+
+        else:
+            self.send_error_json(404, "Not found")
+
+    def handle_post(self):
         path, _ = self.route()
 
         try:
@@ -281,32 +259,31 @@ class PlantHandler(BaseHTTPRequestHandler):
 
         if path == "/api/plants":
             with lock:
-                plants = load_plants()
+                plants = db.plants()
                 fields, error = clean_plant(body, plants)
                 if error:
                     return self.send_field_error(error)
                 plant = {"id": unique_id(fields["name"], plants), **fields}
-                plants.append(plant)
-                write_json(PLANTS_FILE, plants)
+                db.add_plant(plant)
             self.send_json(201, plant)
 
         elif path == "/api/readings":
-            # sensors post here, with device_id or device-id like data.json
+            # sensors without database access post here, the ESP32-C3 firmware inserts into the table itself
             if not isinstance(body, dict):
                 return self.send_error_json(400, "Send the reading as a JSON object")
             device = str(body.get("device_id") or body.get("device-id") or "").strip()
             if not device or len(device) > FIELD_LIMITS["device_id"]:
                 return self.send_error_json(400, "Include the sensor's device_id", "device_id")
-            with lock:
-                readings = read_json(READINGS_FILE, {})
-                readings[device] = {**body, "device_id": device, "received_at": now_iso()}
-                write_json(READINGS_FILE, readings)
+            values, error = clean_reading(body)
+            if error:
+                return self.send_error_json(400, error[1], error[0])
+            db.add_reading(device, values)
             self.send_json(201, {"ok": True, "interval": SENSOR_INTERVAL_S})
 
         else:
             self.send_error_json(404, "Not found")
 
-    def do_PUT(self):
+    def handle_put(self):
         path, plant_id = self.route()
         if plant_id is None or not path.startswith("/api/plants/"):
             return self.send_error_json(404, "Not found")
@@ -317,18 +294,18 @@ class PlantHandler(BaseHTTPRequestHandler):
             return self.send_error_json(400, str(e))
 
         with lock:
-            plants = load_plants()
+            plants = db.plants()
             plant = next((p for p in plants if p["id"] == plant_id), None)
             if plant is None:
                 return self.send_error_json(404, "Plant not found")
             fields, error = clean_plant(body, plants, plant_id)
             if error:
                 return self.send_field_error(error)
+            db.update_plant(plant_id, fields)
             plant.update(fields)
-            write_json(PLANTS_FILE, plants)
         self.send_json(200, plant)
 
-    def do_DELETE(self):
+    def handle_delete(self):
         path, plant_id = self.route()
         if plant_id is None:
             return self.send_error_json(404, "Not found")
@@ -336,22 +313,14 @@ class PlantHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/sensors/"):
             # forget a sensor that is not linked to a plant, it comes back with its next reading
             device = plant_id
-            if any(p["device_id"] == device for p in load_plants()):
+            if any(p["device_id"] == device for p in db.plants()):
                 return self.send_error_json(409, "Unlink the sensor from its plant first")
-            with lock:
-                readings = read_json(READINGS_FILE, {})
-                if device not in readings:
-                    return self.send_error_json(404, "Sensor not found")
-                del readings[device]
-                write_json(READINGS_FILE, readings)
+            if not db.delete_readings(device):
+                return self.send_error_json(404, "Sensor not found")
             return self.send_json(204)
 
-        with lock:
-            plants = load_plants()
-            remaining = [p for p in plants if p["id"] != plant_id]
-            if len(remaining) == len(plants):
-                return self.send_error_json(404, "Plant not found")
-            write_json(PLANTS_FILE, remaining)
+        if not db.delete_plant(plant_id):
+            return self.send_error_json(404, "Plant not found")
         self.send_json(204)
 
 
@@ -374,7 +343,10 @@ def answer_discovery(http_port):
 
 
 def run(port=8080):
-    load_plants()
+    try:
+        db.plants()
+    except db.Error as error:
+        print(f"Database not reachable yet, check .env and schema.sql: {error}")
     threading.Thread(target=answer_discovery, args=(port,), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", port), PlantHandler)
     print(f"🌱 EaRth Plant Monitor running: http://localhost:{port}")
